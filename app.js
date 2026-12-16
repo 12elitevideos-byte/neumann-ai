@@ -176,6 +176,7 @@ function paint(m) {
   if (rafOn) return; rafOn = true;
   requestAnimationFrame(() => {
     rafOn = false;
+    if (Date.now() < holdUntil) { setTimeout(() => paint(m), 90); return; }   // the reader is scrolling right now: don't swap the page under their finger
     const open = m.el.querySelector(".think[open]");
     const saved = innerScrollers(m.el).map(p => ({ t: p.scrollTop, l: p.scrollLeft, end: p.scrollHeight - p.scrollTop - p.clientHeight < 24 }));
     m.el.innerHTML = msgHtml(m);
@@ -184,6 +185,20 @@ function paint(m) {
     scrollEnd();
   });
 }
+let holdUntil = 0;
+const hold = ms => { holdUntil = Date.now() + ms; };
+/* Scrolling over a code box: the box scrolls while it can, and as soon as it can't (or the reader scrolls the other way) the chat scrolls instead. */
+$("#scroll").addEventListener("wheel", e => {
+  hold(260);
+  const p = e.target.closest && e.target.closest(".code pre, details.think div"); if (!p) return;
+  let dy = e.deltaY; if (e.deltaMode === 1) dy *= 16; else if (e.deltaMode === 2) dy *= p.clientHeight;
+  if (Math.abs(e.deltaX) > Math.abs(e.deltaY)) return;
+  const up = p.scrollTop > 0, down = p.scrollTop + p.clientHeight < p.scrollHeight - 1;
+  if ((dy < 0 && up) || (dy > 0 && down)) return;
+  e.preventDefault(); $("#scroll").scrollTop += dy;
+}, { passive: false });
+["touchstart", "touchmove"].forEach(t => $("#scroll").addEventListener(t, () => hold(400), { passive: true }));
+$("#scroll").addEventListener("touchend", () => hold(350), { passive: true });
 let stick = true;
 $("#scroll").addEventListener("scroll", () => { const s = $("#scroll"); stick = s.scrollHeight - s.scrollTop - s.clientHeight < 90; }, { passive: true });
 function scrollEnd(force) { const s = $("#scroll"); if (force) stick = true; if (stick) s.scrollTop = s.scrollHeight; }
