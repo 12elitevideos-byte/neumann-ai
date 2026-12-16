@@ -7,7 +7,7 @@
 <meta name="description" content="A friendly AI you can chat with, research with, and make little games with.">
 <meta name="theme-color" content="#000000">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 30 30'%3E%3Crect width='30' height='30' rx='7' fill='%23000'/%3E%3Cg fill='%23fff'%3E%3Crect x='11' y='4' width='6' height='6' rx='1.5'/%3E%3Crect x='19' y='11' width='6' height='6' rx='1.5'/%3E%3Crect x='3' y='19' width='6' height='6' rx='1.5'/%3E%3Crect x='11' y='19' width='6' height='6' rx='1.5'/%3E%3C/g%3E%3Crect x='19' y='19' width='6' height='6' rx='1.5' fill='%233b82f6'/%3E%3C/svg%3E">
-<link rel="stylesheet" href="style.css?v=4">
+<link rel="stylesheet" href="style.css?v=5">
 <script src="config.js"></script>
 </head>
 <body>
@@ -115,7 +115,24 @@
   </section>
 </div>
 
+<div id="termsGate" class="gate hidden" role="dialog" aria-modal="true" aria-labelledby="tgTitle">
+  <div class="gatecard">
+    <span class="eyebrow">Quick update</span>
+    <h2 id="tgTitle">We've updated our Terms and Privacy Policy</h2>
+    <p>We rewrote both documents in much more detail. To keep chatting, please read them and agree again. The main points:</p>
+    <ul>
+      <li>We keep only your username, a scrambled password, usage counts and when you agreed. No email.</li>
+      <li>We don't store your conversations. Your chat history stays in your own browser.</li>
+      <li>The AI can be wrong, so check anything important. It isn't a professional.</li>
+      <li>Follow the rules of use, and be 13 or older.</li>
+    </ul>
+    <p class="links"><a href="terms.html" target="_blank">Read the Terms of Service</a> &middot; <a href="privacy.html" target="_blank">Read the Privacy Policy</a></p>
+    <label class="agree"><input type="checkbox" id="tgAgree"><span>I am 13 or older and I agree to the updated Terms of Service and Privacy Policy.</span></label>
+    <div id="tgErr" class="err"></div>
+    <div class="gbtns"><button id="tgGo" class="go" disabled>I agree, continue</button><button id="tgOut" class="link" type="button">Log out instead</button></div>
+  </div>
+</div>
 <div id="toast" class="toast"></div>
-<script src="app.js?v=3"></script>
+<script src="app.js?v=5"></script>
 </body>
 </html>

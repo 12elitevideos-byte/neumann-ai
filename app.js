@@ -84,6 +84,7 @@ document.addEventListener("click", e => { if (!e.target.closest("#acctMenu")) $(
 /* ---------- usage and host status ---------- */
 function setUsage(s) {
   status = s; if (!s) return;
+  if (s.needs_terms) showTerms(); else hideTerms();
   $("#uPct").textContent = s.percent + "%"; const bar = $("#uBar"); bar.style.width = s.percent + "%"; bar.classList.toggle("hot", s.percent >= 85);
   tick();
 }
@@ -239,7 +240,7 @@ async function send(text) {
     let r;
     try { r = await fetch(API + "/api/chat", { method: "POST", signal: ctrl.signal, headers: hdr(true), body: JSON.stringify({ messages: history, effort }) }); }
     catch (e) { if (e.name === "AbortError") throw e; throw new Error("Neumann Ai is unavailable right now. Please try again in a bit."); }
-    if (!r.ok) { const d = await r.json().catch(() => ({})); if (r.status === 401) { logout(true); return; } if (d.status) setUsage(d.status); throw new Error(d.error || "Something went wrong."); }
+    if (!r.ok) { const d = await r.json().catch(() => ({})); if (r.status === 401) { logout(true); return; } if (d.code === "terms") { showTerms(); throw new Error(d.error); } if (d.status) setUsage(d.status); throw new Error(d.error || "Something went wrong."); }
     const rd = r.body.getReader(), dec = new TextDecoder(); let buf = "";
     for (;;) {
       const { done, value } = await rd.read(); if (done) break; buf += dec.decode(value, { stream: true }); let i;
@@ -310,4 +311,14 @@ cb.addEventListener("drop", e => { if (e.dataTransfer && e.dataTransfer.files.le
 /* ---------- start ---------- */
 setMode("login");
 if (token && user) { enter(); } else { $("#auth").classList.remove("hidden"); ping(); }
+/* ---------- agree again when the Terms or Privacy Policy change ---------- */
+function showTerms() { const g = $("#termsGate"); if (!g.classList.contains("hidden")) return; $("#tgAgree").checked = false; $("#tgGo").disabled = true; $("#tgErr").textContent = ""; g.classList.remove("hidden"); }
+function hideTerms() { $("#termsGate").classList.add("hidden"); }
+$("#tgAgree").onchange = () => { $("#tgGo").disabled = !$("#tgAgree").checked; };
+$("#tgGo").onclick = async () => {
+  const b = $("#tgGo"); b.disabled = true; $("#tgErr").textContent = "";
+  try { await api("/api/agree", { agree: true }); hideTerms(); refreshMe(); toast("Thanks, you're all set"); }
+  catch (e) { $("#tgErr").textContent = e.message; b.disabled = !$("#tgAgree").checked; }
+};
+$("#tgOut").onclick = () => { hideTerms(); logout(false); };
 })();
