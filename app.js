@@ -6,12 +6,13 @@ const esc = s => s.replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&
 const SKIP = { "ngrok-skip-browser-warning": "1" };      // lets the tunnel hand our requests straight through
 
 let token = localStorage.getItem("nai_token") || "", user = localStorage.getItem("nai_user") || "";
+let vision = false, pend = { images: [], files: [] };
 let chats = [], cur = null, busy = false, ctrl = null, mode = "login", status = null, effort = localStorage.getItem("nai_effort") || "low";
 
 /* ---------- small helpers ---------- */
 function toast(t) { const e = $("#toast"); e.textContent = t; e.classList.add("on"); clearTimeout(toast.t); toast.t = setTimeout(() => e.classList.remove("on"), 2600); }
 const key = () => "nai_chats_" + user;
-function save() { try { localStorage.setItem(key(), JSON.stringify(chats.slice(0, 30), (k, v) => k === "el" ? undefined : v)); } catch (e) { chats = chats.slice(0, 10); } }
+function save() { try { localStorage.setItem(key(), JSON.stringify(chats.slice(0, 30), (k, v) => k === "el" ? undefined : k === "images" ? undefined : v)); } catch (e) { chats = chats.slice(0, 10); } }
 function hdr(json) { const h = { ...SKIP }; if (json) h["Content-Type"] = "application/json"; if (token) h.Authorization = "Bearer " + token; return h; }
 async function api(path, body) {
   let r;
@@ -29,6 +30,7 @@ const fmtN = n => n >= 1000 ? (n / 1000).toFixed(n >= 10000 ? 0 : 1) + "k" : Str
 function setMode(m) {
   mode = m; $("#tabLogin").classList.toggle("on", m === "login"); $("#tabSignup").classList.toggle("on", m === "signup");
   $("#authGo").textContent = m === "login" ? "Log in" : "Create account"; $("#uPass").autocomplete = m === "login" ? "current-password" : "new-password"; $("#authErr").textContent = "";
+  $("#agreeRow").classList.toggle("hidden", m === "login");
   const n = $("#authNote"); n.classList.toggle("hidden", m === "login");
   n.textContent = "Pick any username (no email needed). There is no password reset, so remember it. Don't share anything private in chats. Chats are saved only in your browser.";
 }
@@ -36,7 +38,8 @@ $("#tabLogin").onclick = () => setMode("login"); $("#tabSignup").onclick = () =>
 $("#authForm").onsubmit = async e => {
   e.preventDefault(); const b = $("#authGo"); b.disabled = true; $("#authErr").textContent = "";
   try {
-    const d = await api(mode === "login" ? "/api/login" : "/api/signup", { username: $("#uName").value, password: $("#uPass").value });
+    if (mode === "signup" && !$("#agree").checked) throw new Error("Please tick the box to agree to the Terms of Service.");
+    const d = await api(mode === "login" ? "/api/login" : "/api/signup", mode === "login" ? { username: $("#uName").value, password: $("#uPass").value } : { username: $("#uName").value, password: $("#uPass").value, agree: true });
     token = d.token; user = d.user; localStorage.setItem("nai_token", token); localStorage.setItem("nai_user", user); $("#uPass").value = ""; enter();
   } catch (err) { $("#authErr").textContent = err.message; }
   b.disabled = false;
@@ -98,7 +101,7 @@ async function refreshMe() { try { setUsage(await api("/api/me")); } catch (e) {
 async function ping() {
   try {
     const h = await (await fetch(API + "/api/health", { headers: SKIP })).json();
-    const on = h.ok && h.model, p = $("#pill");
+    vision = !!h.vision; const on = h.ok && h.model, p = $("#pill");
     p.className = "pill " + (on ? "ok" : "off"); $("#pillTxt").textContent = on ? (h.waiting ? "Online · " + h.waiting + " waiting" : "Online") : "Offline";
     $("#health").textContent = on ? (h.signups ? "" : "Sign-ups are full right now.") : "Neumann Ai is offline right now. Please try again later.";
   } catch (e) { $("#pill").className = "pill off"; $("#pillTxt").textContent = "Offline"; $("#health").textContent = "Neumann Ai is offline right now. Please try again later."; }
@@ -145,19 +148,45 @@ function msgHtml(m) {
   if (m.err) h += '<div class="merr">' + esc(m.err) + "</div>";
   return h;
 }
+function userBubble(d, m) {
+  d.textContent = m.content || "";
+  const imgs = m.images || [], n = m.imgN || imgs.length, files = m.files || [];
+  if (!n && !files.length) return;
+  const row = document.createElement("div"); row.className = "att";
+  imgs.forEach(src => { const i = document.createElement("img"); i.src = src; i.alt = "attached picture"; row.appendChild(i); });
+  if (!imgs.length) for (let k = 0; k < n; k++) { const c = document.createElement("span"); c.className = "fchip"; c.textContent = "Picture"; row.appendChild(c); }
+  files.forEach(f => { const c = document.createElement("span"); c.className = "fchip"; c.textContent = f.name; row.appendChild(c); });
+  d.appendChild(row);
+}
 function renderMsgs() {
   const box = $("#msgs"); box.innerHTML = ""; const list = cur ? cur.messages : [];
   $("#main").classList.toggle("home", list.length === 0); grow();
   for (const m of list) {
     const d = document.createElement("div"); d.className = "m " + (m.role === "user" ? "u" : "a");
-    if (m.role === "user") d.textContent = m.content; else d.innerHTML = msgHtml(m);
+    if (m.role === "user") userBubble(d, m); else d.innerHTML = msgHtml(m);
     m.el = d; box.appendChild(d);
   }
   scrollEnd(true);
 }
 let rafOn = false;
-function paint(m) { if (rafOn) return; rafOn = true; requestAnimationFrame(() => { rafOn = false; const open = m.el.querySelector(".think[open]"); m.el.innerHTML = msgHtml(m); if (open) { const t = m.el.querySelector(".think"); if (t) t.open = true; } scrollEnd(); }); }
-function scrollEnd(force) { const s = $("#scroll"); if (force || s.scrollHeight - s.scrollTop - s.clientHeight < 160) s.scrollTop = s.scrollHeight; }
+/* Re-drawing a streaming reply must not undo what the reader is doing: keep every code box and the thinking box scrolled where they left it
+   (or following the newest line if they were at the bottom), and only pull the page down if they haven't scrolled up. */
+function innerScrollers(el) { return [...el.querySelectorAll(".code pre, details.think div")]; }
+function paint(m) {
+  if (rafOn) return; rafOn = true;
+  requestAnimationFrame(() => {
+    rafOn = false;
+    const open = m.el.querySelector(".think[open]");
+    const saved = innerScrollers(m.el).map(p => ({ t: p.scrollTop, l: p.scrollLeft, end: p.scrollHeight - p.scrollTop - p.clientHeight < 24 }));
+    m.el.innerHTML = msgHtml(m);
+    if (open) { const t = m.el.querySelector(".think"); if (t) t.open = true; }
+    innerScrollers(m.el).forEach((p, i) => { const s = saved[i]; if (!s) { p.scrollTop = p.scrollHeight; return; } p.scrollLeft = s.l; p.scrollTop = s.end ? p.scrollHeight : s.t; });
+    scrollEnd();
+  });
+}
+let stick = true;
+$("#scroll").addEventListener("scroll", () => { const s = $("#scroll"); stick = s.scrollHeight - s.scrollTop - s.clientHeight < 90; }, { passive: true });
+function scrollEnd(force) { const s = $("#scroll"); if (force) stick = true; if (stick) s.scrollTop = s.scrollHeight; }
 
 $("#msgs").addEventListener("click", e => {
   const b = e.target.closest("[data-act]"); if (!b) return; const code = b.closest(".code").querySelector("code").textContent;
@@ -180,14 +209,16 @@ $("#pFull").onclick = () => { const f = $("#frame"); (f.requestFullscreen || f.w
 /* ---------- sending ---------- */
 const ARROW = $("#send").innerHTML, STOP = '<svg viewBox="0 0 24 24" width="16" height="16"><rect x="6" y="6" width="12" height="12" rx="2" fill="currentColor"/></svg>';
 function setBusy(b) { busy = b; const s = $("#send"); s.classList.toggle("stop", b); s.innerHTML = b ? STOP : ARROW; s.disabled = false; $("#inp").disabled = false; if (!b) tick(); }
+const withFiles = m => (m.content || "") + (m.files || []).map(f => "\n\n[Attached file: " + f.name + "]\n```\n" + f.text + "\n```").join("");
 async function send(text) {
-  text = text.trim(); if (busy || !text) return;
+  text = text.trim(); const at = pend; if (busy || (!text && !at.images.length && !at.files.length)) return;
   if (status && status.blocked) { tick(); return; }
   if (!cur) { cur = { id: Date.now(), title: "", messages: [] }; chats.unshift(cur); }
-  if (!cur.title) cur.title = text.slice(0, 40);
-  cur.messages.push({ role: "user", content: text }); const a = { role: "assistant", content: "", think: "" }; cur.messages.push(a);
+  if (!cur.title) cur.title = (text || (at.files[0] && at.files[0].name) || "Picture").slice(0, 40);
+  cur.messages.push({ role: "user", content: text, images: at.images, imgN: at.images.length, files: at.files }); const a = { role: "assistant", content: "", think: "" }; cur.messages.push(a);
+  pend = { images: [], files: [] }; drawTray();
   $("#inp").value = ""; grow(); setBusy(true); renderSide(); renderMsgs();
-  const history = cur.messages.slice(0, -1).filter(m => m.content).map(m => ({ role: m.role, content: m.content }));
+  const history = cur.messages.slice(0, -1).filter(m => m.content || (m.images && m.images.length) || (m.files && m.files.length)).map(m => ({ role: m.role, content: withFiles(m), images: m.images || [] }));
   ctrl = new AbortController();
   try {
     let r;
@@ -211,7 +242,7 @@ async function send(text) {
   } catch (e) { if (e.name !== "AbortError") a.err = e.message; else a.stopped = true; }
   finally {
     a.queue = 0; if (!a.content && !a.think && !a.err) a.err = a.stopped ? "Stopped." : "No reply. Try again.";
-    if (a.el) a.el.innerHTML = msgHtml(a); save(); ctrl = null; setBusy(false); refreshMe(); scrollEnd();
+    if (a.el) { const sv = innerScrollers(a.el).map(p => ({ t: p.scrollTop, end: p.scrollHeight - p.scrollTop - p.clientHeight < 24 })); a.el.innerHTML = msgHtml(a); innerScrollers(a.el).forEach((p, i) => { const s = sv[i]; if (s) p.scrollTop = s.end ? p.scrollHeight : s.t; }); } save(); ctrl = null; setBusy(false); refreshMe(); scrollEnd();
   }
 }
 function stop() { if (ctrl) ctrl.abort(); }
@@ -219,8 +250,47 @@ $("#send").onclick = () => busy ? stop() : send($("#inp").value);
 $("#inp").addEventListener("keydown", e => { if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); if (!busy) send($("#inp").value); } });
 function grow() { const t = $("#inp"); t.style.height = "auto"; t.style.height = Math.min(190, t.scrollHeight) + "px"; }
 $("#inp").addEventListener("input", grow);
-$("#newchat2").onclick = () => $("#newchat").click();
 document.querySelectorAll(".chip").forEach(c => c.onclick = () => send(c.dataset.p || c.textContent));
+
+/* ---------- attaching pictures and small files (paste, drag in, or the + button) ---------- */
+const MAX_IMG = 3, MAX_FILES = 3, MAX_FILE_CHARS = 40000;
+const TEXT_EXT = /\.(txt|md|csv|json|js|ts|py|html?|css|java|c|h|cpp|cs|go|rs|rb|php|sh|bat|xml|ya?ml|ini|log|sql|svg)$/i;
+function drawTray() {
+  const t = $("#tray"); t.innerHTML = ""; t.classList.toggle("hidden", !pend.images.length && !pend.files.length);
+  pend.images.forEach((src, i) => { const w = document.createElement("div"); w.className = "thumb"; w.innerHTML = '<img alt="picture"><button aria-label="Remove">&times;</button>'; w.firstChild.src = src; w.lastChild.onclick = () => { pend.images.splice(i, 1); drawTray(); }; t.appendChild(w); });
+  pend.files.forEach((f, i) => { const w = document.createElement("div"); w.className = "fchip rm"; w.innerHTML = "<span></span><button aria-label='Remove'>&times;</button>"; w.firstChild.textContent = f.name; w.lastChild.onclick = () => { pend.files.splice(i, 1); drawTray(); }; t.appendChild(w); });
+}
+function shrink(file) {                       // makes a smaller copy of the picture so it uploads fast
+  return new Promise((ok, bad) => {
+    const url = URL.createObjectURL(file), im = new Image();
+    im.onload = () => { const k = Math.min(1, 1280 / Math.max(im.width, im.height)), c = document.createElement("canvas"); c.width = Math.max(1, Math.round(im.width * k)); c.height = Math.max(1, Math.round(im.height * k));
+      const g = c.getContext("2d"); g.fillStyle = "#fff"; g.fillRect(0, 0, c.width, c.height); g.drawImage(im, 0, 0, c.width, c.height); URL.revokeObjectURL(url); ok(c.toDataURL("image/jpeg", 0.85)); };
+    im.onerror = () => { URL.revokeObjectURL(url); bad(new Error("bad")); }; im.src = url;
+  });
+}
+async function addFiles(list) {
+  for (const f of list) {
+    if (f.type && f.type.startsWith("image/")) {
+      if (!vision) { toast("Pictures aren't available right now."); continue; }
+      if (pend.images.length >= MAX_IMG) { toast("Up to " + MAX_IMG + " pictures per message."); continue; }
+      try { pend.images.push(await shrink(f)); } catch (e) { toast("Couldn't read that picture."); }
+    } else if (TEXT_EXT.test(f.name) || (f.type || "").startsWith("text/")) {
+      if (pend.files.length >= MAX_FILES) { toast("Up to " + MAX_FILES + " files per message."); continue; }
+      if (f.size > 200000) { toast(f.name + " is too big. Small text files only."); continue; }
+      let txt = await f.text(); if (txt.includes("\u0000")) { toast(f.name + " isn't a text file."); continue; }
+      if (txt.length > MAX_FILE_CHARS) { txt = txt.slice(0, MAX_FILE_CHARS) + "\n...(cut off: file too long)"; toast(f.name + " was long, so only the start is sent."); }
+      pend.files.push({ name: f.name.slice(0, 60), text: txt });
+    } else toast("I can read pictures and plain text files, not " + (f.name.split(".").pop() || "that type") + ".");
+  }
+  drawTray();
+}
+$("#attach").onclick = () => $("#fileIn").click();
+$("#fileIn").onchange = e => { addFiles([...e.target.files]); e.target.value = ""; };
+$("#inp").addEventListener("paste", e => { const fs = [...(e.clipboardData ? e.clipboardData.files : [])]; if (fs.length) { e.preventDefault(); addFiles(fs); } });
+const cb = document.querySelector(".cbox");
+["dragenter", "dragover"].forEach(n => cb.addEventListener(n, e => { if (e.dataTransfer && [...e.dataTransfer.types].includes("Files")) { e.preventDefault(); cb.classList.add("drop"); } }));
+["dragleave", "drop"].forEach(n => cb.addEventListener(n, () => cb.classList.remove("drop")));
+cb.addEventListener("drop", e => { if (e.dataTransfer && e.dataTransfer.files.length) { e.preventDefault(); addFiles([...e.dataTransfer.files]); } });
 
 /* ---------- start ---------- */
 setMode("login");
