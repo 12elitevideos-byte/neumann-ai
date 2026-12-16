@@ -12,7 +12,7 @@ function fileName(info) {
 }
 function blocks(text) { const out = []; let m; FENCE.lastIndex = 0; while ((m = FENCE.exec(text))) out.push({ lang: m[1].toLowerCase(), name: fileName(m[2]), code: m[3].replace(/\n$/, "") }); return out; }
 /* old file blocks are not sent back to the model in full: the workspace already has the newest copy */
-const compact = text => text.replace(FENCE, (all, lang, info, code) => { const n = fileName(info); return n && code.length > 400 ? "(wrote the file " + n + ")" : all; });
+const compact = text => text.replace(FENCE, (all, lang, info, code) => { const n = fileName(info); return n && code.length > 400 ? "[code of " + n + " removed by the website to save memory; the newest copy is in the workspace]" : all; });
 
 /* ---------- preview ---------- */
 const CSP = '<meta http-equiv="Content-Security-Policy" content="default-src \'none\'; script-src \'unsafe-inline\' \'unsafe-eval\' data: blob:; style-src \'unsafe-inline\' data:; img-src data: blob:; media-src data: blob:; font-src data:; connect-src \'none\'; worker-src blob:">';
