@@ -71,8 +71,10 @@ function openSide() { $("#side").classList.add("open"); $("#scrim").classList.re
 function closeSide() { $("#side").classList.remove("open"); $("#scrim").classList.add("hidden"); }
 $("#menu").onclick = () => $("#side").classList.contains("open") ? closeSide() : openSide();
 $("#scrim").onclick = closeSide;
-function setEff() { document.querySelectorAll("#effSeg button").forEach(x => x.classList.toggle("on", x.dataset.v === effort)); }
-$("#effSeg").onclick = e => { const o = e.target.closest("[data-v]"); if (!o) return; effort = o.dataset.v; localStorage.setItem("nai_effort", effort); setEff(); };
+function setEff() { document.querySelectorAll("#effSeg button").forEach(x => x.classList.toggle("on", x.dataset.v === effort)); const L = { off: "Instant", low: "Low", med: "Med", high: "High" }; $("#thinkTag").textContent = L[effort] || "Low"; }
+$("#modelBtn").onclick = e => { e.stopPropagation(); $("#modelMenu").classList.toggle("hidden"); };
+document.addEventListener("click", e => { if (!e.target.closest("#modelMenu")) $("#modelMenu").classList.add("hidden"); });
+$("#effSeg").onclick = e => { const o = e.target.closest("[data-v]"); if (!o) return; effort = o.dataset.v; localStorage.setItem("nai_effort", effort); setEff(); $("#modelMenu").classList.add("hidden"); };
 $("#acctBtn").onclick = e => { e.stopPropagation(); $("#acctMenu").classList.toggle("hidden"); };
 document.addEventListener("click", e => { if (!e.target.closest("#acctMenu")) $("#acctMenu").classList.add("hidden"); });
 
