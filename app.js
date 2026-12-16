@@ -16,7 +16,7 @@ function hdr(json) { const h = { ...SKIP }; if (json) h["Content-Type"] = "appli
 async function api(path, body) {
   let r;
   try { r = await fetch(API + path, { method: body ? "POST" : "GET", headers: hdr(!!body), body: body ? JSON.stringify(body) : undefined }); }
-  catch (e) { throw new Error("Can't reach Neumann Ai. The host PC might be asleep or offline."); }
+  catch (e) { throw new Error("Neumann Ai is unavailable right now. Please try again in a bit."); }
   const d = await r.json().catch(() => ({}));
   if (r.status === 401 && token && path !== "/api/login") { logout(true); throw new Error("Please log in again."); }
   if (!r.ok) { const e = new Error(d.error || "Something went wrong."); e.data = d; throw e; }
@@ -30,7 +30,7 @@ function setMode(m) {
   mode = m; $("#tabLogin").classList.toggle("on", m === "login"); $("#tabSignup").classList.toggle("on", m === "signup");
   $("#authGo").textContent = m === "login" ? "Log in" : "Create account"; $("#uPass").autocomplete = m === "login" ? "current-password" : "new-password"; $("#authErr").textContent = "";
   const n = $("#authNote"); n.classList.toggle("hidden", m === "login");
-  n.textContent = "Pick any username (no email needed). There is no password reset, so remember it. Your messages are processed on the host's PC while you chat, so don't share anything private. Chats are saved only in your browser.";
+  n.textContent = "Pick any username (no email needed). There is no password reset, so remember it. Don't share anything private in chats. Chats are saved only in your browser.";
 }
 $("#tabLogin").onclick = () => setMode("login"); $("#tabSignup").onclick = () => setMode("signup");
 $("#authForm").onsubmit = async e => {
@@ -54,7 +54,7 @@ async function enter() {
   try { chats = JSON.parse(localStorage.getItem(key()) || "[]"); } catch (e) { chats = []; }
   cur = null; renderSide(); renderMsgs(); $("#acctBtn").textContent = user.slice(0, 1); setEff(); greeting(); ping(); refreshMe();
 }
-function greeting() { const h = new Date().getHours(); $("#greet").textContent = (h < 5 ? "Up late, " : h < 12 ? "Morning, " : h < 18 ? "Hey, " : "Evening, ") + user + "!"; }
+function greeting() { $("#greet").textContent = "Chat, learn, and build little games, right in your browser."; }
 function newChat() { cur = null; renderSide(); renderMsgs(); closeSide(); $("#inp").focus(); }
 function renderSide() {
   const r = $("#recents"); r.innerHTML = "";
@@ -71,12 +71,10 @@ function openSide() { $("#side").classList.add("open"); $("#scrim").classList.re
 function closeSide() { $("#side").classList.remove("open"); $("#scrim").classList.add("hidden"); }
 $("#menu").onclick = () => $("#side").classList.contains("open") ? closeSide() : openSide();
 $("#scrim").onclick = closeSide;
-const EFF = { off: "Instant", low: "Low", med: "Med", high: "High" };
-function setEff() { $("#effLbl").textContent = EFF[effort] || "Low"; }
-$("#effBtn").onclick = e => { e.stopPropagation(); $("#acctMenu").classList.add("hidden"); $("#effMenu").classList.toggle("hidden"); };
-$("#effMenu").onclick = e => { const o = e.target.closest("[data-v]"); if (!o) return; effort = o.dataset.v; localStorage.setItem("nai_effort", effort); setEff(); $("#effMenu").classList.add("hidden"); };
-$("#acctBtn").onclick = e => { e.stopPropagation(); $("#effMenu").classList.add("hidden"); $("#acctMenu").classList.toggle("hidden"); };
-document.addEventListener("click", e => { if (!e.target.closest("#acctMenu")) $("#acctMenu").classList.add("hidden"); if (!e.target.closest("#effMenu")) $("#effMenu").classList.add("hidden"); });
+function setEff() { document.querySelectorAll("#effSeg button").forEach(x => x.classList.toggle("on", x.dataset.v === effort)); }
+$("#effSeg").onclick = e => { const o = e.target.closest("[data-v]"); if (!o) return; effort = o.dataset.v; localStorage.setItem("nai_effort", effort); setEff(); };
+$("#acctBtn").onclick = e => { e.stopPropagation(); $("#acctMenu").classList.toggle("hidden"); };
+document.addEventListener("click", e => { if (!e.target.closest("#acctMenu")) $("#acctMenu").classList.add("hidden"); });
 
 /* ---------- usage and host status ---------- */
 function setUsage(s) {
@@ -99,9 +97,9 @@ async function ping() {
   try {
     const h = await (await fetch(API + "/api/health", { headers: SKIP })).json();
     const on = h.ok && h.model, p = $("#pill");
-    p.className = "pill " + (on ? "ok" : "off"); $("#pillTxt").textContent = on ? (h.waiting ? "Online · " + h.waiting + " waiting" : "Online") : "Asleep right now";
-    $("#health").textContent = on ? (h.signups ? "" : "Sign-ups are full right now.") : "Neumann Ai runs on a real PC, and it's asleep right now. Try again later.";
-  } catch (e) { $("#pill").className = "pill off"; $("#pillTxt").textContent = "Can't reach it"; $("#health").textContent = "Can't reach Neumann Ai. The host PC might be offline."; }
+    p.className = "pill " + (on ? "ok" : "off"); $("#pillTxt").textContent = on ? (h.waiting ? "Online · " + h.waiting + " waiting" : "Online") : "Offline";
+    $("#health").textContent = on ? (h.signups ? "" : "Sign-ups are full right now.") : "Neumann Ai is offline right now. Please try again later.";
+  } catch (e) { $("#pill").className = "pill off"; $("#pillTxt").textContent = "Offline"; $("#health").textContent = "Neumann Ai is offline right now. Please try again later."; }
 }
 setInterval(() => { if (token) ping(); else if (!$("#auth").classList.contains("hidden")) ping(); }, 30000);
 setInterval(tick, 20000);
@@ -192,7 +190,7 @@ async function send(text) {
   try {
     let r;
     try { r = await fetch(API + "/api/chat", { method: "POST", signal: ctrl.signal, headers: hdr(true), body: JSON.stringify({ messages: history, effort }) }); }
-    catch (e) { if (e.name === "AbortError") throw e; throw new Error("Can't reach Neumann Ai. The host PC might be asleep or offline."); }
+    catch (e) { if (e.name === "AbortError") throw e; throw new Error("Neumann Ai is unavailable right now. Please try again in a bit."); }
     if (!r.ok) { const d = await r.json().catch(() => ({})); if (r.status === 401) { logout(true); return; } if (d.status) setUsage(d.status); throw new Error(d.error || "Something went wrong."); }
     const rd = r.body.getReader(), dec = new TextDecoder(); let buf = "";
     for (;;) {
@@ -219,7 +217,8 @@ $("#send").onclick = () => busy ? stop() : send($("#inp").value);
 $("#inp").addEventListener("keydown", e => { if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); if (!busy) send($("#inp").value); } });
 function grow() { const t = $("#inp"); t.style.height = "auto"; t.style.height = Math.min(190, t.scrollHeight) + "px"; }
 $("#inp").addEventListener("input", grow);
-document.querySelectorAll(".chip").forEach(c => c.onclick = () => send(c.textContent));
+$("#newchat2").onclick = () => $("#newchat").click();
+document.querySelectorAll(".chip").forEach(c => c.onclick = () => send(c.dataset.p || c.textContent));
 
 /* ---------- start ---------- */
 setMode("login");
