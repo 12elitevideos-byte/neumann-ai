@@ -7,7 +7,7 @@
 <meta name="description" content="A free AI you can chat with, learn from, and ask to build games you can play instantly.">
 <meta name="theme-color" content="#000000">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 30 30'%3E%3Crect width='30' height='30' rx='7' fill='%23000'/%3E%3Cg fill='%23fff'%3E%3Crect x='11' y='4' width='6' height='6' rx='1.5'/%3E%3Crect x='19' y='11' width='6' height='6' rx='1.5'/%3E%3Crect x='3' y='19' width='6' height='6' rx='1.5'/%3E%3Crect x='11' y='19' width='6' height='6' rx='1.5'/%3E%3C/g%3E%3Crect x='19' y='19' width='6' height='6' rx='1.5' fill='%233b82f6'/%3E%3C/svg%3E">
-<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="style.css?v=3">
 
 </head>
 <body class="page home">
@@ -36,26 +36,15 @@
   <div class="rhead">
     <span class="eyebrow">Now live</span>
     <h2>Neumann Ai has launched.</h2>
-    <p>Today we're opening the doors. Neumann Ai is a free AI assistant you can chat with, learn from, and ask to build games you can play on the spot. No email, no payment, no download.</p>
+    <p>A free AI assistant you can chat with, learn from, and ask to build games you can play on the spot. No email, no payment, no download.</p>
   </div>
 
-  <div class="rgrid">
-    <div class="win vid">
-      <div class="wbar"><i></i><i></i><i></i><span>Neumann Ai &middot; Launch trailer</span></div>
-      <video controls preload="metadata" playsinline poster="trailer-poster.jpg"><source src="trailer.mp4" type="video/mp4">Your browser can't play this video. <a href="trailer.mp4">Download it</a>.</video>
-    </div>
-    <div class="rtext">
-      <h3>Watch the launch trailer</h3>
-      <p>Fifty-three seconds on what Neumann Ai is and what it can do. Turn the sound up.</p>
-      <ul class="ticks">
-        <li>Free for everyone, from day one</li>
-        <li>Chat, learn, write and build games</li>
-        <li>Read your pictures and small files</li>
-        <li>Four thinking levels, from instant to deep</li>
-      </ul>
-      <div class="hbtns left"><a class="btn big" href="chat.html">Start chatting</a><a class="btn big ghost" href="trailer.mp4" download="Neumann-Ai-Launch.mp4">Download trailer</a></div>
-    </div>
+  <div class="stage" id="stage">
+    <video id="trailer" preload="metadata" playsinline poster="trailer-poster.jpg"><source src="trailer.mp4" type="video/mp4"></video>
+    <button class="playbig" id="playbig" aria-label="Play the launch trailer"><svg viewBox="0 0 24 24" width="34" height="34"><path d="M8 5v14l11-7z" fill="currentColor"/></svg></button>
+    <span class="tag">Launch trailer &middot; 0:53</span>
   </div>
+  <div class="hbtns rbtns"><a class="btn big" href="chat.html">Start chatting</a><a class="btn big ghost" href="trailer.mp4" download="Neumann-Ai-Launch.mp4">Download trailer</a></div>
 
   <div class="facts">
     <div><span>Released</span><b>December 2026</b></div>
@@ -75,6 +64,12 @@
     <div class="card"><div class="ico">&#127873;</div><h3>Fair for all</h3><p>A generous allowance for every account that refills every 5 hours.</p></div>
   </div>
   <p class="rnote">Neumann Ai is a new independent project and it will keep growing. It can make mistakes, so check anything important. See the <a href="terms.html">Terms of Service</a>.</p>
+  <script>
+  (function(){var v=document.getElementById('trailer'),b=document.getElementById('playbig'),s=document.getElementById('stage');
+    function go(){v.controls=true;s.classList.add('on');v.play();}
+    b.addEventListener('click',go);v.addEventListener('click',function(){if(!v.controls)go();});
+    v.addEventListener('ended',function(){s.classList.remove('on');v.controls=false;v.currentTime=0;v.load();});})();
+  </script>
 </section>
 
 <section class="stats">
