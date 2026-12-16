@@ -14,7 +14,7 @@ let chats = [], cur = null, busy = false, ctrl = null, mode = "login", status = 
 /* ---------- small helpers ---------- */
 function toast(t) { const e = $("#toast"); e.textContent = t; e.classList.add("on"); clearTimeout(toast.t); toast.t = setTimeout(() => e.classList.remove("on"), 2600); }
 const key = () => "nai_chats_" + user;
-function save() { try { localStorage.setItem(key(), JSON.stringify(chats.slice(0, 30), (k, v) => k === "el" ? undefined : k === "images" ? undefined : v)); } catch (e) { chats = chats.slice(0, 10); } }
+function save() { try { localStorage.setItem(key(), JSON.stringify(chats.slice(0, 30), (k, v) => k === "el" ? undefined : k === "images" ? undefined : v)); } catch (e) { chats = chats.slice(0, 10); try { localStorage.setItem(key(), JSON.stringify(chats, (k, v) => k === "el" || k === "images" || k === "think" ? undefined : v)); } catch (e2) {} } }
 function hdr(json) { const h = { ...SKIP }; if (json) h["Content-Type"] = "application/json"; if (token) h.Authorization = "Bearer " + token; return h; }
 async function api(path, body) {
   let r;
@@ -284,7 +284,7 @@ $("#webBtn").onclick = () => { webOn = !webOn; localStorage.setItem("nai_web", w
 /* ---------- what happens once a reply is complete ---------- */
 function workspaceText(files) {
   const names = Object.keys(files || {}); if (!names.length) return "";
-  let room = 19000, out = "Files: " + names.join(", ");
+  let room = 38000, out = "Files: " + names.join(", ");
   for (const n of names) { const block = "\n\n=== " + n + " ===\n" + files[n]; if (block.length <= room) { out += block; room -= block.length; } else out += "\n\n=== " + n + " === (too long to include)"; }
   return out;
 }
